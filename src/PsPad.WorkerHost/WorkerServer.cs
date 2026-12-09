@@ -652,6 +652,11 @@ namespace PsPad.WorkerHost
                     }
                 }
 
+                if (items.Count == 0 && TryBuildVariableFallback(script, offset, ps, out var fallbackResponse))
+                {
+                    return fallbackResponse;
+                }
+
                 return new CompleteResponse
                 {
                     ReplacementIndex = completion?.ReplacementIndex ?? offset,
@@ -667,6 +672,108 @@ namespace PsPad.WorkerHost
             {
                 _runspaceLock.Release();
             }
+        }
+
+        private static bool TryBuildVariableFallback(string script, int offset, PowerShell ps, out CompleteResponse response)
+        {
+            response = new CompleteResponse();
+            if (offset <= 0 || offset > script.Length)
+            {
+                return false;
+            }
+
+            int pos = offset - 1;
+            while (pos >= 0 && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_'))
+            {
+                pos--;
+            }
+
+            if (pos < 0 || script[pos] != '$')
+            {
+                return false;
+            }
+
+            int dollarIdx = pos;
+            string prefix = script.Substring(dollarIdx + 1, offset - (dollarIdx + 1));
+            var candidates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            var ast = Parser.ParseInput(script, out _, out _);
+            if (ast != null)
+            {
+                foreach (var paramAst in ast.FindAll(n => n is ParameterAst, searchNestedScriptBlocks: true).OfType<ParameterAst>())
+                {
+                    var name = paramAst.Name?.VariablePath?.UserPath;
+                    if (!string.IsNullOrEmpty(name) && !candidates.ContainsKey(name!))
+                    {
+                        candidates[name!] = "Script/Function parameter";
+                    }
+                }
+
+                foreach (var assignAst in ast.FindAll(n => n is AssignmentStatementAst, searchNestedScriptBlocks: true).OfType<AssignmentStatementAst>())
+                {
+                    if (assignAst.Left is VariableExpressionAst lhs)
+                    {
+                        var name = lhs.VariablePath?.UserPath;
+                        if (!string.IsNullOrEmpty(name) && !candidates.ContainsKey(name!))
+                        {
+                            candidates[name!] = "Script variable";
+                        }
+                    }
+                }
+
+                foreach (var foreachAst in ast.FindAll(n => n is ForEachStatementAst, searchNestedScriptBlocks: true).OfType<ForEachStatementAst>())
+                {
+                    var name = foreachAst.Variable?.VariablePath?.UserPath;
+                    if (!string.IsNullOrEmpty(name) && !candidates.ContainsKey(name!))
+                    {
+                        candidates[name!] = "Loop variable";
+                    }
+                }
+            }
+
+            try
+            {
+                ps.Commands.Clear();
+                ps.AddCommand("Get-Variable");
+                foreach (var item in ps.Invoke())
+                {
+                    if (item?.BaseObject is PSVariable v && !string.IsNullOrEmpty(v.Name) && !candidates.ContainsKey(v.Name))
+                    {
+                        var typeName = v.Value == null ? "null" : v.Value.GetType().Name;
+                        candidates[v.Name] = $"[{typeName}] {FormatValuePreview(v.Value, 80)}";
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore session variable read errors
+            }
+
+            var matched = candidates
+                .Where(kv => string.IsNullOrEmpty(prefix) || kv.Key.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0)
+                .OrderByDescending(kv => kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => new CompletionItemDto
+                {
+                    CompletionText = "$" + kv.Key,
+                    ListItemText = kv.Key,
+                    ToolTip = kv.Value,
+                    ResultType = "Variable"
+                })
+                .ToList();
+
+            if (matched.Count == 0)
+            {
+                return false;
+            }
+
+            response = new CompleteResponse
+            {
+                ReplacementIndex = dollarIdx,
+                ReplacementLength = offset - dollarIdx,
+                Items = matched
+            };
+            return true;
         }
 
         private async Task<HoverResponse> GetHoverAsync(HoverRequest request)

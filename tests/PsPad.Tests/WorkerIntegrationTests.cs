@@ -249,5 +249,57 @@ namespace PsPad.Tests
                 Assert.Contains("Hello PsPadUser", JoinOutputs(outs));
             }
         }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task IntelliSense_VariablesAndDashParameters_CompleteCleanly(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                // 1. Dash-prefixed cmdlet parameters
+                var cmdParamBare = await client.CompleteAsync("Get-ChildItem -", "Get-ChildItem -".Length);
+                Assert.NotNull(cmdParamBare);
+                Assert.Equal(14, cmdParamBare!.ReplacementIndex);
+                Assert.Equal(1, cmdParamBare.ReplacementLength);
+                Assert.Contains(cmdParamBare.Items, i => i.CompletionText == "-Path" && i.ResultType == "ParameterName");
+
+                var cmdParamPrefix = await client.CompleteAsync("Get-ChildItem -Pa", "Get-ChildItem -Pa".Length);
+                Assert.NotNull(cmdParamPrefix);
+                Assert.Equal(14, cmdParamPrefix!.ReplacementIndex);
+                Assert.Equal(3, cmdParamPrefix.ReplacementLength);
+                Assert.Contains(cmdParamPrefix.Items, i => i.CompletionText == "-Path" && i.ResultType == "ParameterName");
+
+                // 2. Dash-prefixed parameters on an unexecuted local function
+                var fnCallScript = "function check {\n    param([string]$path, [int]$depth = 0)\n}\ncheck -";
+                var fnParam = await client.CompleteAsync(fnCallScript, fnCallScript.Length);
+                Assert.NotNull(fnParam);
+                Assert.Contains(fnParam!.Items, i => i.CompletionText == "-path" && i.ResultType == "ParameterName");
+                Assert.Contains(fnParam.Items, i => i.CompletionText == "-depth" && i.ResultType == "ParameterName");
+
+                // 3. Variable completion after bare '$' and '$pa' inside unexecuted function
+                var fnBareVar = "function check {\n    param([string]$path, [int]$depth = 0)\n    Write-Host $\n}";
+                var bareDollarIdx = fnBareVar.LastIndexOf('$') + 1;
+                var varBare = await client.CompleteAsync(fnBareVar, bareDollarIdx);
+                Assert.NotNull(varBare);
+                Assert.Contains(varBare!.Items, i => i.CompletionText == "$path" && i.ResultType == "Variable");
+                Assert.Contains(varBare.Items, i => i.CompletionText == "$depth" && i.ResultType == "Variable");
+
+                var fnStringVar = "function check {\n    param([string]$path, [int]$depth = 0)\n    Write-Host \"Running $pa\"\n}";
+                var strOffset = fnStringVar.LastIndexOf("$pa", StringComparison.Ordinal) + 3;
+                var varInString = await client.CompleteAsync(fnStringVar, strOffset);
+                Assert.NotNull(varInString);
+                Assert.Contains(varInString!.Items, i => i.CompletionText == "$path" && i.ResultType == "Variable");
+
+                // 4. Variable completion fallback inside an unclosed double-quoted string
+                var unclosedString = "function check {\n    param([string]$path, [int]$depth = 0)\n    Write-Host \"Running $pa";
+                var varUnclosed = await client.CompleteAsync(unclosedString, unclosedString.Length);
+                Assert.NotNull(varUnclosed);
+                Assert.Equal(unclosedString.LastIndexOf("$pa", StringComparison.Ordinal), varUnclosed!.ReplacementIndex);
+                Assert.Equal(3, varUnclosed.ReplacementLength);
+                Assert.Contains(varUnclosed.Items, i => i.CompletionText == "$path" && i.ResultType == "Variable");
+            }
+        }
     }
 }

@@ -147,16 +147,31 @@
         const startPos = model.getPositionAt(resp.replacementIndex);
         const endPos = model.getPositionAt(resp.replacementIndex + resp.replacementLength);
         const range = new monaco.Range(startPos.lineNumber, startPos.column, endPos.lineNumber, endPos.column);
+        const textInRange = model.getValueInRange(range);
 
-        const suggestions = resp.items.map((item, idx) => ({
-          label: item.listItemText || item.completionText,
-          kind: mapCompletionKind(monaco, item.resultType),
-          insertText: item.completionText,
-          detail: item.resultType,
-          documentation: item.toolTip ? { value: item.toolTip } : undefined,
-          range,
-          sortText: String(idx).padStart(5, '0')
-        }));
+        const suggestions = resp.items.map((item, idx) => {
+          const isParamOrVar = item.resultType === 'ParameterName' || item.resultType === 'Variable';
+          const displayLabel = isParamOrVar
+            ? item.completionText
+            : (item.listItemText || item.completionText);
+
+          let filterText = item.completionText;
+          if ((filterText.startsWith("'") || filterText.startsWith('"')) &&
+              !(textInRange.startsWith("'") || textInRange.startsWith('"'))) {
+            filterText = filterText.slice(1);
+          }
+
+          return {
+            label: displayLabel,
+            kind: mapCompletionKind(monaco, item.resultType),
+            insertText: item.completionText,
+            filterText,
+            detail: item.resultType,
+            documentation: item.toolTip ? { value: item.toolTip } : undefined,
+            range,
+            sortText: String(idx).padStart(5, '0')
+          };
+        });
 
         return { suggestions };
       }
@@ -502,6 +517,7 @@
       renderWhitespace: 'selection',
       bracketPairColorization: { enabled: true },
       suggestOnTriggerCharacters: true,
+      suggest: { filterGraceful: true },
       quickSuggestions: { other: true, comments: false, strings: true }
     });
 
