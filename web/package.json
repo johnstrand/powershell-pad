@@ -1,0 +1,11 @@
+{
+  "name": "pspad-monaco",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "copy-assets": "node copy-assets.mjs"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.52.2"
+  }
+}

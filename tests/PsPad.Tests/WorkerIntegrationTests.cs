@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using PsPad.App.Models;
+using PsPad.App.Services;
+using PsPad.Protocol;
+
+namespace PsPad.Tests
+{
+    public class WorkerIntegrationTests
+    {
+        private static async Task<(PowerShellWorkerClient Client, ReadyEvent Ready)> StartClientAsync(PowerShellRuntimeKind kind)
+        {
+            var runtimes = PowerShellLocator.DiscoverRuntimes();
+            var desc = runtimes.First(r => r.Kind == kind);
+            Assert.True(desc.IsAvailable, $"Runtime {kind} not found.");
+
+            var client = new PowerShellWorkerClient(desc.ExecutablePath, loadProfile: false);
+            var ready = await client.StartAsync();
+            return (client, ready);
+        }
+
+        private static async Task<(List<OutputEvent> Outputs, ExecutionStateEvent FinalState)> ExecuteAndWaitAsync(
+            PowerShellWorkerClient client,
+            string script,
+            int timeoutMs = 15000)
+        {
+            var outputs = new List<OutputEvent>();
+            var tcs = new TaskCompletionSource<ExecutionStateEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            void OnOutput(OutputEvent oe)
+            {
+                lock (outputs)
+                {
+                    outputs.Add(oe);
+                }
+            }
+
+            void OnState(ExecutionStateEvent ese)
+            {
+                if (!ese.IsRunning)
+                {
+                    tcs.TrySetResult(ese);
+                }
+            }
+
+            client.OutputReceived += OnOutput;
+            client.ExecutionStateChanged += OnState;
+            try
+            {
+                var ack = await client.ExecuteAsync(script);
+                Assert.NotNull(ack);
+                Assert.True(ack!.Accepted);
+
+                var completed = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
+                Assert.True(completed == tcs.Task, $"Script timed out after {timeoutMs}ms.");
+                var state = await tcs.Task;
+                // Allow brief window for final async output events queued right before ExecutionState
+                await Task.Delay(80);
+                return (outputs, state);
+            }
+            finally
+            {
+                client.OutputReceived -= OnOutput;
+                client.ExecutionStateChanged -= OnState;
+            }
+        }
+
+        private static string JoinOutputs(IEnumerable<OutputEvent> events, string? streamFilter = null)
+        {
+            var sb = new StringBuilder();
+            foreach (var e in events)
+            {
+                if (streamFilter != null && e.Stream != streamFilter) continue;
+                sb.Append(e.Text);
+                if (e.AppendNewLine) sb.AppendLine();
+            }
+            return sb.ToString();
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Execute_PersistentSession_PreservesVariablesAcrossRuns(PowerShellRuntimeKind kind)
+        {
+            var (client, ready) = await StartClientAsync(kind);
+            using (client)
+            {
+                Assert.False(string.IsNullOrEmpty(ready.PSVersion));
+
+                var (_, s1) = await ExecuteAndWaitAsync(client, "$x = 41");
+                Assert.True(s1.ExitSuccess);
+
+                var (out2, s2) = await ExecuteAndWaitAsync(client, "$x + 1");
+                Assert.True(s2.ExitSuccess);
+                Assert.Contains("42", JoinOutputs(out2));
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Execute_AllStreams_EmitWithoutDuplication(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                var script = @"
+                    $WarningPreference = 'Continue'
+                    $VerbosePreference = 'Continue'
+                    Write-Output 'OUT_LINE'
+                    Write-Host 'HOST_LINE' -ForegroundColor Cyan
+                    Write-Warning 'WARN_LINE'
+                    Write-Verbose 'VERB_LINE'
+                    Write-Error 'ERR_LINE'
+                ";
+                var (outputs, state) = await ExecuteAndWaitAsync(client, script);
+                Assert.False(state.ExitSuccess);
+
+                Assert.Contains("OUT_LINE", JoinOutputs(outputs, "output"));
+
+                var hostEvents = outputs.Where(o => o.Stream == "host" && o.Text.Contains("HOST_LINE")).ToList();
+                Assert.Single(hostEvents);
+                Assert.Equal("Cyan", hostEvents[0].ForegroundColor);
+
+                Assert.Contains("WARN_LINE", JoinOutputs(outputs, "warning"));
+                Assert.Contains("VERB_LINE", JoinOutputs(outputs, "verbose"));
+
+                var errorText = JoinOutputs(outputs, "error");
+                Assert.Contains("ERR_LINE", errorText);
+                // Ensure Write-Error wasn't emitted twice
+                Assert.Equal(1, errorText.Split(new[] { "ERR_LINE" }, StringSplitOptions.None).Length - 1);
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Execute_Stop_CancelsSleepAndSessionRemainsUsable(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                var stoppedTcs = new TaskCompletionSource<ExecutionStateEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+                client.ExecutionStateChanged += s =>
+                {
+                    if (!s.IsRunning) stoppedTcs.TrySetResult(s);
+                };
+
+                var sw = Stopwatch.StartNew();
+                await client.ExecuteAsync("Start-Sleep -Seconds 30");
+                await Task.Delay(350);
+                await client.StopAsync();
+
+                var done = await Task.WhenAny(stoppedTcs.Task, Task.Delay(5000));
+                sw.Stop();
+                Assert.True(done == stoppedTcs.Task, "Stop did not cancel Start-Sleep within 5 seconds.");
+                Assert.True(sw.ElapsedMilliseconds < 5000);
+
+                // Session still usable afterward
+                var (outs, state) = await ExecuteAndWaitAsync(client, "10 + 5");
+                Assert.True(state.ExitSuccess);
+                Assert.Contains("15", JoinOutputs(outs));
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task IntelliSense_CompletionHoverSignatureDiagnosticsFormatAndExplorers(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                await ExecuteAndWaitAsync(client, "$myObj = [PSCustomObject]@{ AlphaProp = 123; BetaProp = 'abc' }");
+
+                // 1. Live object property completion
+                var compProp = await client.CompleteAsync("$myObj.Alp", "$myObj.Alp".Length);
+                Assert.NotNull(compProp);
+                Assert.Contains(compProp!.Items, i => i.CompletionText == "AlphaProp");
+
+                // 2. Cmdlet completion
+                var compCmd = await client.CompleteAsync("Get-Chil", "Get-Chil".Length);
+                Assert.NotNull(compCmd);
+                Assert.Contains(compCmd!.Items, i => i.CompletionText == "Get-ChildItem");
+
+                // 3. Syntax diagnostics
+                var diag = await client.GetDiagnosticsAsync("if ($true {", runScriptAnalyzer: false);
+                Assert.NotNull(diag);
+                Assert.NotEmpty(diag!.Items);
+                Assert.Contains(diag.Items, d => d.Severity == "Error");
+
+                // 4. Hover on live variable
+                var hoverVar = await client.GetHoverAsync("$myObj", 1, 3, 2);
+                Assert.NotNull(hoverVar);
+                Assert.Contains("PSCustomObject", hoverVar!.Markdown);
+
+                // 5. Hover on cmdlet
+                var hoverCmd = await client.GetHoverAsync("Get-ChildItem", 1, 3, 2);
+                Assert.NotNull(hoverCmd);
+                Assert.Contains("Get-ChildItem", hoverCmd!.Markdown);
+
+                // 6. Signature help
+                var sig = await client.GetSignatureHelpAsync("Get-ChildItem -", "Get-ChildItem -".Length);
+                Assert.NotNull(sig);
+                Assert.NotEmpty(sig!.Signatures);
+
+                // 7. Variable & Command Explorer
+                var vars = await client.GetVariablesAsync(includeAutomatic: false);
+                Assert.NotNull(vars);
+                Assert.Contains(vars!.Variables, v => v.Name == "myObj");
+
+                var cmds = await client.GetCommandsAsync(filter: "Get-ChildItem");
+                Assert.NotNull(cmds);
+                Assert.Contains(cmds!.Commands, c => c.Name == "Get-ChildItem");
+
+                // 8. Format
+                var fmt = await client.FormatAsync("if ($true) {\nWrite-Output 'hi'\n}");
+                Assert.NotNull(fmt);
+                Assert.Contains("    Write-Output 'hi'", fmt!.FormattedScript);
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task InteractivePrompt_ReadHost_RoundTrips(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                client.PromptRequested += async req =>
+                {
+                    var resp = new PromptResponseMessage
+                    {
+                        PromptId = req.PromptId,
+                        Cancelled = false,
+                        Value = "PsPadUser",
+                        Values = req.Fields?.Select(f => new PromptFieldValue { Name = f.Name, Value = "PsPadUser" }).ToList()
+                    };
+                    await client.SendPromptResponseAsync(resp);
+                };
+
+                var (outs, state) = await ExecuteAndWaitAsync(client, "$name = Read-Host 'Your name'; \"Hello $name\"");
+                Assert.True(state.ExitSuccess);
+                Assert.Contains("Hello PsPadUser", JoinOutputs(outs));
+            }
+        }
+    }
+}

@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#181A1F" />
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#1E2026" />
+    <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#22252C" />
+    <SolidColorBrush x:Key="TabStripBackgroundBrush" Color="#1A1C22" />
+    <SolidColorBrush x:Key="TabActiveBackgroundBrush" Color="#282C34" />
+    <SolidColorBrush x:Key="TabInactiveBackgroundBrush" Color="#1F2229" />
+    <SolidColorBrush x:Key="AppBorderBrush" Color="#323741" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E6EDF3" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8B949E" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2F81F7" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#4893FF" />
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#15171C" />
+    <SolidColorBrush x:Key="ConsoleBackgroundBrush" Color="#121418" />
+    <SolidColorBrush x:Key="ConsoleForegroundBrush" Color="#D4D4D4" />
+    <SolidColorBrush x:Key="ConsolePromptBackgroundBrush" Color="#1B1E25" />
+    <SolidColorBrush x:Key="StreamOutputBrush" Color="#D4D4D4" />
+    <SolidColorBrush x:Key="StreamErrorBrush" Color="#F85149" />
+    <SolidColorBrush x:Key="StreamWarningBrush" Color="#E3B341" />
+    <SolidColorBrush x:Key="StreamVerboseBrush" Color="#56D4DD" />
+    <SolidColorBrush x:Key="StreamDebugBrush" Color="#D2A8FF" />
+    <SolidColorBrush x:Key="StreamInfoBrush" Color="#79C0FF" />
+    <SolidColorBrush x:Key="AdminBadgeBackgroundBrush" Color="#B62324" />
+    <SolidColorBrush x:Key="AdminBadgeForegroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#F85149" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#3FB950" />
+</ResourceDictionary>

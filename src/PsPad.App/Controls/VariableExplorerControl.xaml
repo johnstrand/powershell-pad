@@ -1,0 +1,81 @@
+<UserControl x:Class="PsPad.App.Controls.VariableExplorerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource PanelBackgroundBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Padding="8,6" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <Button Content="Refresh"
+                        Click="RefreshButton_Click"
+                        Padding="8,2"
+                        FontSize="11"
+                        Background="{DynamicResource ToolbarBackgroundBrush}"
+                        Foreground="{DynamicResource TextPrimaryBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        DockPanel.Dock="Right"
+                        Cursor="Hand" />
+                <CheckBox x:Name="IncludeAutomaticCheckBox"
+                          Content="Automatic"
+                          FontSize="11"
+                          Foreground="{DynamicResource TextSecondaryBrush}"
+                          VerticalAlignment="Center"
+                          Checked="FilterChanged"
+                          Unchecked="FilterChanged" />
+            </DockPanel>
+        </Border>
+
+        <TextBox x:Name="FilterBox"
+                 Grid.Row="1"
+                 Margin="6"
+                 Padding="6,4"
+                 FontSize="12"
+                 Background="{DynamicResource InputBackgroundBrush}"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 BorderBrush="{DynamicResource AppBorderBrush}"
+                 ToolTip="Filter variables..."
+                 TextChanged="FilterBox_TextChanged" />
+
+        <DataGrid x:Name="VariablesGrid"
+                  Grid.Row="2"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal"
+                  Background="{DynamicResource PanelBackgroundBrush}"
+                  Foreground="{DynamicResource TextPrimaryBrush}"
+                  RowBackground="{DynamicResource PanelBackgroundBrush}"
+                  AlternatingRowBackground="{DynamicResource ToolbarBackgroundBrush}"
+                  BorderThickness="0"
+                  HorizontalGridLinesBrush="{DynamicResource AppBorderBrush}"
+                  MouseDoubleClick="VariablesGrid_MouseDoubleClick">
+            <DataGrid.ColumnHeaderStyle>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="{DynamicResource ToolbarBackgroundBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                    <Setter Property="Padding" Value="6,4" />
+                    <Setter Property="FontSize" Value="11" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
+                    <Setter Property="BorderThickness" Value="0,0,1,1" />
+                </Style>
+            </DataGrid.ColumnHeaderStyle>
+            <DataGrid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Insert $Variable in Editor" Click="InsertMenuItem_Click" />
+                    <MenuItem Header="Inspect in Console (Format-List *)" Click="InspectMenuItem_Click" />
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="110" />
+                <DataGridTextColumn Header="Type" Binding="{Binding TypeName}" Width="90" />
+                <DataGridTextColumn Header="Value" Binding="{Binding ValuePreview}" Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

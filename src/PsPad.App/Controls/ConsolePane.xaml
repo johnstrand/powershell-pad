@@ -1,0 +1,130 @@
+<UserControl x:Class="PsPad.App.Controls.ConsolePane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource ConsoleBackgroundBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Console Header -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource ToolbarBackgroundBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
+                BorderThickness="0,1,0,1"
+                Padding="8,3">
+            <DockPanel LastChildFill="False">
+                <TextBlock Text="CONSOLE"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           DockPanel.Dock="Left" />
+                <TextBlock x:Name="RuntimeHeaderText"
+                           Margin="10,0,0,0"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           DockPanel.Dock="Left" />
+                <Button x:Name="ClearButton"
+                        Content="Clear (Ctrl+L)"
+                        Click="ClearButton_Click"
+                        Padding="8,2"
+                        FontSize="11"
+                        Background="Transparent"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        BorderThickness="1"
+                        Foreground="{DynamicResource TextPrimaryBrush}"
+                        Cursor="Hand"
+                        DockPanel.Dock="Right" />
+            </DockPanel>
+        </Border>
+
+        <!-- Progress Banner -->
+        <Border x:Name="ProgressPanel"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="8,4">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock x:Name="ProgressActivityText"
+                               FontWeight="SemiBold"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               DockPanel.Dock="Left" />
+                    <TextBlock x:Name="ProgressStatusText"
+                               Margin="8,0,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <ProgressBar x:Name="ProgressBarControl"
+                             Height="5"
+                             Margin="0,4,0,0"
+                             Minimum="0"
+                             Maximum="100" />
+            </StackPanel>
+        </Border>
+
+        <!-- Streaming Output -->
+        <RichTextBox x:Name="ConsoleOutputBox"
+                     Grid.Row="2"
+                     IsReadOnly="True"
+                     IsUndoEnabled="False"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Auto"
+                     Background="{DynamicResource ConsoleBackgroundBrush}"
+                     Foreground="{DynamicResource ConsoleForegroundBrush}"
+                     BorderThickness="0"
+                     Padding="6,4"
+                     FontFamily="Cascadia Mono, Consolas, Courier New"
+                     FontSize="13">
+            <RichTextBox.Resources>
+                <Style TargetType="{x:Type Paragraph}">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="LineHeight" Value="18" />
+                </Style>
+            </RichTextBox.Resources>
+        </RichTextBox>
+
+        <!-- Interactive Command Prompt -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource ConsolePromptBackgroundBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="6,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" MaxWidth="360" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="PromptLabel"
+                           Grid.Column="0"
+                           Text="PS &gt;"
+                           FontFamily="Cascadia Mono, Consolas, Courier New"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource StreamInfoBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,6,0" />
+                <TextBox x:Name="CommandInputBox"
+                         Grid.Column="1"
+                         Background="Transparent"
+                         Foreground="{DynamicResource ConsoleForegroundBrush}"
+                         CaretBrush="{DynamicResource ConsoleForegroundBrush}"
+                         BorderThickness="0"
+                         FontFamily="Cascadia Mono, Consolas, Courier New"
+                         FontSize="13"
+                         VerticalAlignment="Center"
+                         PreviewKeyDown="CommandInputBox_PreviewKeyDown" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

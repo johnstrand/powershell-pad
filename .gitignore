@@ -1,0 +1,17 @@
+# Build artifacts
+bin/
+obj/
+publish/
+.vs/
+*.user
+*.suo
+
+# Node / WebView2 / Monaco copied assets
+web/node_modules/
+src/PsPad.App/Assets/Monaco/vs/
+src/PsPad.App/Assets/Monaco/index.html
+src/PsPad.App/Assets/Monaco/editor.css
+src/PsPad.App/Assets/Monaco/editor.js
+
+# Test results
+TestResults/

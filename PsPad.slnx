@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PsPad.Protocol/PsPad.Protocol.csproj" />
+    <Project Path="src/PsPad.WorkerHost/PsPad.WorkerHost.csproj" />
+    <Project Path="src/PsPad.App/PsPad.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PsPad.Tests/PsPad.Tests.csproj" />
+  </Folder>
+</Solution>

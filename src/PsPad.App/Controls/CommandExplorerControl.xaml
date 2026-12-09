@@ -1,0 +1,118 @@
+<UserControl x:Class="PsPad.App.Controls.CommandExplorerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource PanelBackgroundBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="180" />
+        </Grid.RowDefinitions>
+
+        <!-- Module Selector & Refresh -->
+        <DockPanel Grid.Row="0" Margin="6,6,6,3">
+            <Button Content="Refresh"
+                    Click="RefreshButton_Click"
+                    Padding="8,3"
+                    FontSize="11"
+                    Margin="6,0,0,0"
+                    Background="{DynamicResource ToolbarBackgroundBrush}"
+                    Foreground="{DynamicResource TextPrimaryBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    DockPanel.Dock="Right"
+                    Cursor="Hand" />
+            <ComboBox x:Name="ModuleComboBox"
+                      FontSize="12"
+                      SelectionChanged="ModuleComboBox_SelectionChanged" />
+        </DockPanel>
+
+        <!-- Name Filter -->
+        <TextBox x:Name="FilterBox"
+                 Grid.Row="1"
+                 Margin="6,3,6,6"
+                 Padding="6,4"
+                 FontSize="12"
+                 Background="{DynamicResource InputBackgroundBrush}"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 BorderBrush="{DynamicResource AppBorderBrush}"
+                 ToolTip="Filter commands..."
+                 TextChanged="FilterBox_TextChanged" />
+
+        <!-- Commands List -->
+        <ListBox x:Name="CommandsList"
+                 Grid.Row="2"
+                 Background="{DynamicResource PanelBackgroundBrush}"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 BorderBrush="{DynamicResource AppBorderBrush}"
+                 BorderThickness="0,1,0,1"
+                 SelectionChanged="CommandsList_SelectionChanged"
+                 MouseDoubleClick="CommandsList_MouseDoubleClick">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="2,1">
+                        <TextBlock Text="{Binding CommandType}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   DockPanel.Dock="Right"
+                                   VerticalAlignment="Center"
+                                   Margin="6,0,0,0" />
+                        <TextBlock Text="{Binding Name}"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Selected Command Details -->
+        <Grid Grid.Row="3" Margin="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="DetailHeader"
+                       Grid.Row="0"
+                       FontWeight="SemiBold"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       Text="Select a command"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBox x:Name="DetailBody"
+                     Grid.Row="1"
+                     Margin="0,4"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     BorderBrush="{DynamicResource AppBorderBrush}"
+                     FontSize="11"
+                     Padding="4" />
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="GetHelpButton"
+                        Content="Get-Help"
+                        Click="GetHelpButton_Click"
+                        Padding="10,3"
+                        FontSize="11"
+                        Margin="0,0,6,0"
+                        Background="{DynamicResource ToolbarBackgroundBrush}"
+                        Foreground="{DynamicResource TextPrimaryBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        IsEnabled="False"
+                        Cursor="Hand" />
+                <Button x:Name="InsertButton"
+                        Content="Insert"
+                        Click="InsertButton_Click"
+                        Padding="12,3"
+                        FontSize="11"
+                        Background="{DynamicResource AccentBrush}"
+                        Foreground="White"
+                        BorderThickness="0"
+                        IsEnabled="False"
+                        Cursor="Hand" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
