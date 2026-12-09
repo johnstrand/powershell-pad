@@ -934,6 +934,7 @@ namespace PsPad.WorkerHost
                 {
                     using var ps = CreateAttachedPowerShell();
                     ps.AddCommand("Get-Command")
+                      .AddParameter("ListImported")
                       .AddParameter("CommandType", new[] { CommandTypes.Cmdlet, CommandTypes.Function, CommandTypes.Alias, CommandTypes.Filter });
                     var results = ps.Invoke();
                     var commands = new List<CommandDto>();
