@@ -26,7 +26,8 @@ namespace PsPad.Tests
         private static async Task<(List<OutputEvent> Outputs, ExecutionStateEvent FinalState)> ExecuteAndWaitAsync(
             PowerShellWorkerClient client,
             string script,
-            int timeoutMs = 15000)
+            int timeoutMs = 15000,
+            int consoleWidth = 120)
         {
             var outputs = new List<OutputEvent>();
             var tcs = new TaskCompletionSource<ExecutionStateEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,7 +52,7 @@ namespace PsPad.Tests
             client.ExecutionStateChanged += OnState;
             try
             {
-                var ack = await client.ExecuteAsync(script);
+                var ack = await client.ExecuteAsync(script, consoleWidth: consoleWidth);
                 Assert.NotNull(ack);
                 Assert.True(ack!.Accepted);
 
@@ -299,6 +300,207 @@ namespace PsPad.Tests
                 Assert.Equal(unclosedString.LastIndexOf("$pa", StringComparison.Ordinal), varUnclosed!.ReplacementIndex);
                 Assert.Equal(3, varUnclosed.ReplacementLength);
                 Assert.Contains(varUnclosed.Items, i => i.CompletionText == "$path" && i.ResultType == "Variable");
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Execute_ProgressDebugInformationAndTerminatingError(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                var progressEvents = new List<ProgressEvent>();
+                client.ProgressReceived += pe =>
+                {
+                    lock (progressEvents)
+                    {
+                        progressEvents.Add(pe);
+                    }
+                };
+
+                var script = @"
+                    $DebugPreference = 'Continue'
+                    $InformationPreference = 'Continue'
+                    Write-Progress -Activity 'Scanning' -Status 'Working' -PercentComplete 45
+                    Write-Debug 'DBG_MSG'
+                    Write-Information 'INFO_MSG'
+                    throw 'BOOM_TERMINATING'
+                ";
+                var (outputs, state) = await ExecuteAndWaitAsync(client, script);
+                Assert.False(state.ExitSuccess);
+
+                Assert.Contains("DBG_MSG", JoinOutputs(outputs, "debug"));
+                Assert.Contains("INFO_MSG", JoinOutputs(outputs, "information"));
+
+                var errEvents = outputs.Where(o => o.Stream == "error").ToList();
+                Assert.Single(errEvents);
+                Assert.Contains("BOOM_TERMINATING", errEvents[0].Text);
+
+                lock (progressEvents)
+                {
+                    Assert.Contains(progressEvents, p => p.Activity == "Scanning" && p.PercentComplete == 45 && !p.Completed);
+                    Assert.Contains(progressEvents, p => p.Completed);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Execute_SetSizeAndConcurrentRejection(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                var ackSize = await client.SetSizeAsync(160, 50);
+                Assert.NotNull(ackSize);
+                Assert.True(ackSize!.Ok);
+
+                var (outs, state) = await ExecuteAndWaitAsync(client, @"
+                    $Host.UI.RawUI.WindowTitle = 'PsPadTestTitle'
+                    $Host.UI.RawUI.ForegroundColor = 'Cyan'
+                    $Host.UI.RawUI.BackgroundColor = 'DarkBlue'
+                    $Host.UI.RawUI.CursorPosition = [System.Management.Automation.Host.Coordinates]::new(2, 3)
+                    ""W=$($Host.UI.RawUI.WindowSize.Width);T=$($Host.UI.RawUI.WindowTitle);FG=$($Host.UI.RawUI.ForegroundColor);BG=$($Host.UI.RawUI.BackgroundColor);CX=$($Host.UI.RawUI.CursorPosition.X)""
+                ", consoleWidth: 0);
+                Assert.True(state.ExitSuccess);
+                Assert.Contains("W=160;T=PsPadTestTitle;FG=Cyan;BG=DarkBlue;CX=2", JoinOutputs(outs));
+
+                // Verify min/max clamping
+                await client.SetSizeAsync(10, 2);
+                var (clampMinOut, _) = await ExecuteAndWaitAsync(client, "$Host.UI.RawUI.WindowSize.Width", consoleWidth: 0);
+                Assert.Contains("40", JoinOutputs(clampMinOut));
+
+                await client.SetSizeAsync(999, 999);
+                var (clampMaxOut, _) = await ExecuteAndWaitAsync(client, "$Host.UI.RawUI.WindowSize.Width", consoleWidth: 0);
+                Assert.Contains("500", JoinOutputs(clampMaxOut));
+
+                // Complex formatting edge cases (empty, nested try/catch, '} else {', strings/comments with braces)
+                var emptyFmt = await client.FormatAsync("");
+                Assert.Equal(string.Empty, emptyFmt!.FormattedScript);
+
+                var complexRaw = "function Test-Foo {\n   if ($true) {\nWrite-Host \"brace } inside string\" # { comment\n    } else {\n  Write-Output 'else'\n}\n}";
+                var complexFmt = await client.FormatAsync(complexRaw);
+                Assert.NotNull(complexFmt);
+                Assert.Contains("Write-Host", complexFmt!.FormattedScript);
+
+                // Second concurrent execution while running should be rejected cleanly
+                var first = await client.ExecuteAsync("Start-Sleep -Seconds 5");
+                Assert.True(first!.Accepted);
+                await Task.Delay(150);
+                var second = await client.ExecuteAsync("1 + 1");
+                Assert.NotNull(second);
+                Assert.False(second!.Accepted);
+                await client.StopAsync();
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task Explorer_CommandDetailAliasHoverParameterAndVariablesFilter(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                var detail = await client.GetCommandDetailAsync("Get-ChildItem");
+                Assert.NotNull(detail);
+                Assert.Equal("Get-ChildItem", detail!.Name);
+                Assert.Contains(detail.Parameters, p => p.Name == "Path");
+                Assert.False(string.IsNullOrWhiteSpace(detail.Syntax));
+
+                // Alias resolves to target command
+                var aliasDetail = await client.GetCommandDetailAsync("gci");
+                Assert.NotNull(aliasDetail);
+                Assert.Equal("Get-ChildItem", aliasDetail!.Name);
+
+                // Hover on command parameter
+                var paramScript = "Get-ChildItem -Path .";
+                var hoverParam = await client.GetHoverAsync(paramScript, 1, 17, 16);
+                Assert.NotNull(hoverParam);
+                Assert.Contains("Path", hoverParam!.Markdown);
+                Assert.Contains("Get-ChildItem", hoverParam.Markdown);
+
+                // Automatic variables toggle
+                var withAuto = await client.GetVariablesAsync(includeAutomatic: true);
+                var withoutAuto = await client.GetVariablesAsync(includeAutomatic: false);
+                Assert.Contains(withAuto!.Variables, v => v.Name == "PSVersionTable");
+                Assert.DoesNotContain(withoutAuto!.Variables, v => v.Name == "PSVersionTable");
+
+                // Module filter
+                var modCmds = await client.GetCommandsAsync(moduleName: "Microsoft.PowerShell.Management");
+                Assert.NotNull(modCmds);
+                Assert.NotEmpty(modCmds!.Commands);
+                Assert.All(modCmds.Commands, c => Assert.Equal("Microsoft.PowerShell.Management", c.ModuleName));
+            }
+        }
+
+        [Theory]
+        [InlineData(PowerShellRuntimeKind.PowerShell7)]
+        [InlineData(PowerShellRuntimeKind.WindowsPowerShell51)]
+        public async Task InteractivePrompts_SecureCredentialChoiceAndCancel(PowerShellRuntimeKind kind)
+        {
+            var (client, _) = await StartClientAsync(kind);
+            using (client)
+            {
+                bool cancelNext = false;
+                client.PromptRequested += async req =>
+                {
+                    if (cancelNext)
+                    {
+                        await client.SendPromptResponseAsync(new PromptResponseMessage
+                        {
+                            PromptId = req.PromptId,
+                            Cancelled = true
+                        });
+                        return;
+                    }
+
+                    var resp = new PromptResponseMessage
+                    {
+                        PromptId = req.PromptId,
+                        Cancelled = false,
+                        Value = "S3cr3t!",
+                        Values = req.Fields?.Select(f => new PromptFieldValue { Name = f.Name, Value = "S3cr3t!" }).ToList(),
+                        Username = "psuser",
+                        Password = "pw",
+                        ChoiceIndex = 1
+                    };
+                    await client.SendPromptResponseAsync(resp);
+                };
+
+                // 1. SecureString prompt
+                var (secOut, secState) = await ExecuteAndWaitAsync(
+                    client,
+                    "$s = Read-Host 'Secret' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))");
+                Assert.True(secState.ExitSuccess);
+                Assert.Contains("S3cr3t!", JoinOutputs(secOut));
+
+                // 2. Credential prompt
+                var (credOut, credState) = await ExecuteAndWaitAsync(
+                    client,
+                    "$c = $Host.UI.PromptForCredential('Auth', 'Creds', '', ''); \"$($c.UserName):$($c.GetNetworkCredential().Password)\"");
+                Assert.True(credState.ExitSuccess);
+                Assert.Contains("psuser:pw", JoinOutputs(credOut));
+
+                // 3. Choice prompt
+                var (choiceOut, choiceState) = await ExecuteAndWaitAsync(
+                    client,
+                    "$ch = [System.Management.Automation.Host.ChoiceDescription[]]@('&No', '&Yes'); $Host.UI.PromptForChoice('Confirm', 'Proceed?', $ch, 0)");
+                Assert.True(choiceState.ExitSuccess);
+                Assert.Contains("1", JoinOutputs(choiceOut));
+
+                // 4. Cancelled prompt stops cleanly and session remains usable
+                cancelNext = true;
+                var (_, cancelState) = await ExecuteAndWaitAsync(client, "Read-Host 'Cancelled'");
+                Assert.False(cancelState.ExitSuccess);
+
+                cancelNext = false;
+                var (afterOut, afterState) = await ExecuteAndWaitAsync(client, "21 + 21");
+                Assert.True(afterState.ExitSuccess);
+                Assert.Contains("42", JoinOutputs(afterOut));
             }
         }
     }
