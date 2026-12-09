@@ -396,7 +396,7 @@ namespace PsPad.App.Services
             => SendRpcAsync<GetCommandsRequest, GetCommandsResponse>(
                 RpcMethods.GetCommands,
                 new GetCommandsRequest { Filter = filter, ModuleName = moduleName, ForceRefresh = forceRefresh },
-                timeoutMs: 12000,
+                timeoutMs: 45000,
                 cancellationToken: ct);
 
         public Task<GetCommandDetailResponse?> GetCommandDetailAsync(string name, CancellationToken ct = default)
