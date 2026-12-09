@@ -70,3 +70,9 @@ Publish `PsPad.exe` and optionally add a Start Menu shortcut and `pspad` to your
 ```
 
 You can also pass a script path directly: `pspad .\my-script.ps1`.
+
+## Releases & Branch Protection
+
+- **Pre-built binaries**: Download `PsPad-vX.Y.Z-win-x64.zip` (framework-dependent) or `PsPad-vX.Y.Z-win-x64-self-contained.zip` from [GitHub Releases](https://github.com/johnstrand/powershell-pad/releases).
+- **Workflow**: `main` is protected — all changes must go through a Pull Request with a passing `build-and-test` CI check.
+- **Automatic incremental versioning**: Every merge to `main` runs tests, increments the patch version based on existing `v<Major>.<Minor>.*` tags (using `<VersionPrefix>` in `Directory.Build.props`), embeds the version in `PsPad.exe`, and publishes a new GitHub Release. Bump `<VersionPrefix>` in `Directory.Build.props` (e.g. `0.2.0`) via PR to start a new minor/major series.

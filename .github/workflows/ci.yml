@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: build-and-test
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install and copy Monaco assets
+        working-directory: web
+        run: |
+          npm ci
+          npm run copy-assets
+
+      - name: Build solution
+        run: dotnet build PsPad.slnx -c Release
+
+      - name: Verify System.Management.Automation.dll is not copied to output
+        run: |
+          $bad = Join-Path "src\PsPad.App\bin\Release\net10.0-windows" "System.Management.Automation.dll"
+          if (Test-Path -LiteralPath $bad) {
+            throw "Unexpected System.Management.Automation.dll found at $bad"
+          }
+
+      - name: Run unit and integration tests
+        run: dotnet test PsPad.slnx -c Release --no-build --verbosity normal
