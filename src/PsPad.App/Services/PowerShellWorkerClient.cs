@@ -354,42 +354,42 @@ namespace PsPad.App.Services
             => SendRpcAsync<CompleteRequest, CompleteResponse>(
                 RpcMethods.Complete,
                 new CompleteRequest { Script = script, CursorOffset = cursorOffset },
-                timeoutMs: 3000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<DiagnosticsResponse?> GetDiagnosticsAsync(string script, bool runScriptAnalyzer, CancellationToken ct = default)
             => SendRpcAsync<DiagnosticsRequest, DiagnosticsResponse>(
                 RpcMethods.Diagnostics,
                 new DiagnosticsRequest { Script = script, RunScriptAnalyzer = runScriptAnalyzer },
-                timeoutMs: 4000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<HoverResponse?> GetHoverAsync(string script, int line, int column, int cursorOffset, CancellationToken ct = default)
             => SendRpcAsync<HoverRequest, HoverResponse>(
                 RpcMethods.Hover,
                 new HoverRequest { Script = script, Line = line, Column = column, CursorOffset = cursorOffset },
-                timeoutMs: 3000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<SignatureHelpResponse?> GetSignatureHelpAsync(string script, int cursorOffset, CancellationToken ct = default)
             => SendRpcAsync<SignatureHelpRequest, SignatureHelpResponse>(
                 RpcMethods.SignatureHelp,
                 new SignatureHelpRequest { Script = script, CursorOffset = cursorOffset },
-                timeoutMs: 3000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<FormatResponse?> FormatAsync(string script, CancellationToken ct = default)
             => SendRpcAsync<FormatRequest, FormatResponse>(
                 RpcMethods.Format,
                 new FormatRequest { Script = script },
-                timeoutMs: 5000,
+                timeoutMs: 20000,
                 cancellationToken: ct);
 
         public Task<GetVariablesResponse?> GetVariablesAsync(bool includeAutomatic, CancellationToken ct = default)
             => SendRpcAsync<GetVariablesRequest, GetVariablesResponse>(
                 RpcMethods.GetVariables,
                 new GetVariablesRequest { IncludeAutomatic = includeAutomatic },
-                timeoutMs: 4000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<GetCommandsResponse?> GetCommandsAsync(string? filter = null, string? moduleName = null, bool forceRefresh = false, CancellationToken ct = default)
@@ -403,7 +403,7 @@ namespace PsPad.App.Services
             => SendRpcAsync<GetCommandDetailRequest, GetCommandDetailResponse>(
                 RpcMethods.GetCommandDetail,
                 new GetCommandDetailRequest { Name = name },
-                timeoutMs: 5000,
+                timeoutMs: 15000,
                 cancellationToken: ct);
 
         public Task<AckResponse?> SendPromptResponseAsync(PromptResponseMessage response, CancellationToken ct = default)
