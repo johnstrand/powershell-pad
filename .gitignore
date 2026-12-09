@@ -12,6 +12,7 @@ web/node_modules/
 src/PsPad.App/Assets/Monaco/vs/
 src/PsPad.App/Assets/Monaco/index.html
 src/PsPad.App/Assets/Monaco/editor.css
+src/PsPad.App/Assets/Monaco/completion-utils.js
 src/PsPad.App/Assets/Monaco/editor.js
 
 # Test results

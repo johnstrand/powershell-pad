@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "copy-assets": "node copy-assets.mjs"
+    "copy-assets": "node copy-assets.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "monaco-editor": "^0.52.2"

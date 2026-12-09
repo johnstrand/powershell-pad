@@ -80,11 +80,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install and copy Monaco assets
+      - name: Install, test, and copy Monaco assets
         if: steps.version.outputs.skip != 'true'
         working-directory: web
         run: |
           npm ci
+          npm test
           npm run copy-assets
 
       - name: Run tests

@@ -150,26 +150,16 @@
         const textInRange = model.getValueInRange(range);
 
         const suggestions = resp.items.map((item, idx) => {
-          const isParamOrVar = item.resultType === 'ParameterName' || item.resultType === 'Variable';
-          const displayLabel = isParamOrVar
-            ? item.completionText
-            : (item.listItemText || item.completionText);
-
-          let filterText = item.completionText;
-          if ((filterText.startsWith("'") || filterText.startsWith('"')) &&
-              !(textInRange.startsWith("'") || textInRange.startsWith('"'))) {
-            filterText = filterText.slice(1);
-          }
-
+          const mapped = window.pspadCompletionUtils.buildCompletionItem(item, idx, textInRange);
           return {
-            label: displayLabel,
+            label: mapped.label,
             kind: mapCompletionKind(monaco, item.resultType),
-            insertText: item.completionText,
-            filterText,
-            detail: item.resultType,
-            documentation: item.toolTip ? { value: item.toolTip } : undefined,
+            insertText: mapped.insertText,
+            filterText: mapped.filterText,
+            detail: mapped.detail,
+            documentation: mapped.documentation,
             range,
-            sortText: String(idx).padStart(5, '0')
+            sortText: mapped.sortText
           };
         });
 
@@ -191,7 +181,7 @@
             position.lineNumber,
             word.startColumn
           ));
-          if (prevChar === '.' || prevChar === ':' || prevChar === '-' || prevChar === '$' || prevChar === '\\' || prevChar === '/') {
+          if (window.pspadCompletionUtils.shouldSuppressSnippets(prevChar)) {
             return { suggestions: [] };
           }
         }

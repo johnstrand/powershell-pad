@@ -29,10 +29,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install and copy Monaco assets
+      - name: Install, test, and copy Monaco assets
         working-directory: web
         run: |
           npm ci
+          npm test
           npm run copy-assets
 
       - name: Build solution
@@ -45,5 +46,55 @@ jobs:
             throw "Unexpected System.Management.Automation.dll found at $bad"
           }
 
-      - name: Run unit and integration tests
-        run: dotnet test PsPad.slnx -c Release --no-build --verbosity normal
+      - name: Run unit and integration tests with coverage
+        run: |
+          dotnet test PsPad.slnx -c Release --no-build --verbosity normal `
+            --collect:"XPlat Code Coverage" `
+            --results-directory TestResults `
+            --logger "trx;LogFileName=test-results.trx"
+
+      - name: Report & enforce code coverage
+        run: |
+          $xmlPath = Get-ChildItem -Path "TestResults" -Filter "coverage.cobertura.xml" -Recurse |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $xmlPath) {
+            throw "Coverage report coverage.cobertura.xml was not generated."
+          }
+
+          [xml]$cov = Get-Content -LiteralPath $xmlPath
+          $overallLine = [math]::Round([double]$cov.coverage.'line-rate' * 100, 1)
+          $overallBranch = [math]::Round([double]$cov.coverage.'branch-rate' * 100, 1)
+
+          $summary = @(
+            "## PsPad Test & Coverage Report",
+            "",
+            "**Overall**: $overallLine% lines, $overallBranch% branches",
+            "",
+            "| Assembly | Line Coverage | Branch Coverage |",
+            "|---|---:|---:|"
+          )
+
+          $rates = @{}
+          foreach ($pkg in $cov.coverage.packages.package) {
+            $lr = [math]::Round([double]$pkg.'line-rate' * 100, 1)
+            $br = [math]::Round([double]$pkg.'branch-rate' * 100, 1)
+            $rates[$pkg.name] = $lr
+            $summary += "| $($pkg.name) | $lr% | $br% |"
+            Write-Host "$($pkg.name): Line=$lr% Branch=$br%"
+          }
+
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          if ($rates['PsPad.Protocol'] -lt 85.0) {
+            throw "PsPad.Protocol line coverage ($($rates['PsPad.Protocol'])%) is below required 85%."
+          }
+          if ($rates['PsPad.WorkerHost'] -lt 70.0) {
+            throw "PsPad.WorkerHost line coverage ($($rates['PsPad.WorkerHost'])%) is below required 70%."
+          }
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/

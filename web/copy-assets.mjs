@@ -17,7 +17,7 @@ fs.mkdirSync(destRoot, { recursive: true });
 fs.rmSync(destVs, { recursive: true, force: true });
 fs.cpSync(monacoSrc, destVs, { recursive: true });
 
-for (const file of ['index.html', 'editor.css', 'editor.js']) {
+for (const file of ['index.html', 'editor.css', 'completion-utils.js', 'editor.js']) {
   const srcFile = path.join(webSrc, file);
   if (fs.existsSync(srcFile)) {
     fs.copyFileSync(srcFile, path.join(destRoot, file));
